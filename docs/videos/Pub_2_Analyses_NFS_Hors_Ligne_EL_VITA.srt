@@ -1,0 +1,124 @@
+1
+00:00:00,349 --> 00:00:01,135
+Ah mince
+
+2
+00:00:01,892 --> 00:00:03,500
+Je voulais vérifier l'interprétation
+
+3
+00:00:03,510 --> 00:00:04,492
+de cette NFS
+
+4
+00:00:04,711 --> 00:00:05,595
+mais je n'ai même pas de
+
+5
+00:00:05,605 --> 00:00:06,975
+connexion Internet ici
+
+6
+00:00:08,153 --> 00:00:09,266
+Qu'est-ce qui se passe
+
+7
+00:00:10,461 --> 00:00:12,044
+J'essaie de comprendre ces résultats
+
+8
+00:00:12,054 --> 00:00:12,840
+de NFS
+
+9
+00:00:13,059 --> 00:00:14,324
+mais je n'arrive pas à accéder
+
+10
+00:00:14,334 --> 00:00:15,900
+aux informations dont j'ai besoin
+
+11
+00:00:17,065 --> 00:00:18,133
+Tu ne connais pas encore El
+
+12
+00:00:18,143 --> 00:00:18,611
+Vita
+
+13
+00:00:19,392 --> 00:00:21,049
+C'est justement une application qui
+
+14
+00:00:21,059 --> 00:00:22,091
+peut t'aider dans ce genre de
+
+15
+00:00:22,101 --> 00:00:22,797
+situation
+
+16
+00:00:23,957 --> 00:00:25,712
+Avec El Vita tu peux apprendre
+
+17
+00:00:25,722 --> 00:00:27,158
+à analyser et à interpréter les
+
+18
+00:00:27,168 --> 00:00:29,155
+examens complémentaires notamment la
+
+19
+00:00:29,165 --> 00:00:29,939
+NFS
+
+20
+00:00:30,134 --> 00:00:32,035
+grâce à des explications pédagogiques
+
+21
+00:00:32,853 --> 00:00:34,522
+Et le plus intéressant c'est que
+
+22
+00:00:34,532 --> 00:00:36,311
+plusieurs fonctionnalités restent accessibles
+
+23
+00:00:36,321 --> 00:00:37,753
+même sans connexion Internet
+
+24
+00:00:39,033 --> 00:00:39,305
+Ah
+
+25
+00:00:39,499 --> 00:00:41,143
+c'est exactement ce qu'il me fallait
+
+26
+00:00:42,325 --> 00:00:44,349
+El Vita ton compagnon clinique et
+
+27
+00:00:44,359 --> 00:00:46,604
+pédagogique pour apprendre comprendre
+
+28
+00:00:46,614 --> 00:00:48,675
+et progresser pendant tes stages hospitaliers
+
+29
+00:00:49,866 --> 00:00:52,854
+El Vita Apprendre Comprendre Pratiquer
+
+30
+00:00:53,616 --> 00:00:55,506
+Rejoignez notre communauté d'étudiants
+
+31
+00:00:55,516 --> 00:00:56,323
+en médecine
+
