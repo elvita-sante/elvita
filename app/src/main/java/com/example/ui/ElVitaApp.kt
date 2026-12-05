@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import com.example.ui.about.AboutElVitaScreen
+import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.admin.AdminLoginScreen
+import com.example.ui.admin.AdminViewModel
 import com.example.ui.clinical.ClinicalScreen
 import com.example.ui.clinical.ClinicalViewModel
 import com.example.ui.home.HomeScreen
@@ -37,6 +40,8 @@ import com.example.ui.profile.ProfileScreen
 import com.example.ui.profile.ProfileViewModel
 import com.example.ui.semiology.SemiologyScreen
 import com.example.ui.semiology.SemiologyViewModel
+import com.example.ui.subscription.SubscriptionScreen
+import com.example.ui.subscription.SubscriptionViewModel
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.vitals.VitalsScreen
 import com.example.ui.vitals.VitalsViewModel
@@ -45,7 +50,10 @@ enum class AppScreen {
   MAIN_TABS,
   DOSSIERS_OVERLAY,
   PROFILE_OVERLAY,
-  ABOUT_EL_VITA_OVERLAY
+  ABOUT_EL_VITA_OVERLAY,
+  SUBSCRIPTION_OVERLAY,
+  ADMIN_LOGIN_OVERLAY,
+  ADMIN_DASHBOARD_OVERLAY
 }
 
 /**
@@ -63,6 +71,8 @@ fun ElVitaApp(
   profileViewModel: ProfileViewModel,
   userDarkMode: Boolean,
   onToggleDarkMode: (Boolean) -> Unit,
+  subscriptionViewModel: SubscriptionViewModel = remember { SubscriptionViewModel() },
+  adminViewModel: AdminViewModel = remember { AdminViewModel() },
   enableBackHandler: Boolean = true
 ) {
   MyApplicationTheme(darkTheme = userDarkMode) {
@@ -71,11 +81,24 @@ fun ElVitaApp(
     var clinicalSubTab by remember { mutableIntStateOf(0) }
     var vitalsSubTab by remember { mutableIntStateOf(0) }
 
+    val openAdminGate: () -> Unit = {
+      adminViewModel.refreshAuthAndSyncStatus()
+      currentScreen = if (adminViewModel.uiState.value.isAuthenticated) {
+        AppScreen.ADMIN_DASHBOARD_OVERLAY
+      } else {
+        AppScreen.ADMIN_LOGIN_OVERLAY
+      }
+    }
+
     // Gestion du retour arrière physique / gestuel
     if (enableBackHandler) {
       if (currentScreen == AppScreen.ABOUT_EL_VITA_OVERLAY) {
         BackHandler {
           currentScreen = AppScreen.PROFILE_OVERLAY
+        }
+      } else if (currentScreen == AppScreen.ADMIN_DASHBOARD_OVERLAY) {
+        BackHandler {
+          adminViewModel.signOut { currentScreen = AppScreen.MAIN_TABS }
         }
       } else if (currentScreen != AppScreen.MAIN_TABS) {
         BackHandler {
@@ -157,7 +180,9 @@ fun ElVitaApp(
                 onOpenNewUpdate = {
                   currentTab = 1
                   clinicalSubTab = 1
-                }
+                },
+                onOpenSubscription = { currentScreen = AppScreen.SUBSCRIPTION_OVERLAY },
+                onSecretAdminTrigger = openAdminGate
               )
               1 -> ClinicalScreen(
                 viewModel = clinicalViewModel,
@@ -217,7 +242,27 @@ fun ElVitaApp(
           }
           AppScreen.ABOUT_EL_VITA_OVERLAY -> {
             AboutElVitaScreen(
-              onBack = { currentScreen = AppScreen.PROFILE_OVERLAY }
+              onBack = { currentScreen = AppScreen.PROFILE_OVERLAY },
+              onSecretAdminTrigger = openAdminGate
+            )
+          }
+          AppScreen.SUBSCRIPTION_OVERLAY -> {
+            SubscriptionScreen(
+              viewModel = subscriptionViewModel,
+              onBack = { currentScreen = AppScreen.MAIN_TABS }
+            )
+          }
+          AppScreen.ADMIN_LOGIN_OVERLAY -> {
+            AdminLoginScreen(
+              viewModel = adminViewModel,
+              onAuthenticated = { currentScreen = AppScreen.ADMIN_DASHBOARD_OVERLAY },
+              onBack = { currentScreen = AppScreen.MAIN_TABS }
+            )
+          }
+          AppScreen.ADMIN_DASHBOARD_OVERLAY -> {
+            AdminDashboardScreen(
+              viewModel = adminViewModel,
+              onSignedOut = { currentScreen = AppScreen.MAIN_TABS }
             )
           }
         }

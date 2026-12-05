@@ -14,12 +14,14 @@ import com.example.data.local.AppDatabase
 import com.example.data.repository.MedicalRepository
 import com.example.data.storage.AndroidSharedPrefsStorage
 import com.example.ui.ElVitaApp
+import com.example.ui.admin.AdminViewModel
 import com.example.ui.clinical.ClinicalViewModel
 import com.example.ui.home.HomeViewModel
 import com.example.ui.labs.LabsViewModel
 import com.example.ui.patients.PatientsViewModel
 import com.example.ui.profile.ProfileViewModel
 import com.example.ui.semiology.SemiologyViewModel
+import com.example.ui.subscription.SubscriptionViewModel
 import com.example.ui.vitals.VitalsViewModel
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +42,8 @@ class MainActivity : ComponentActivity() {
     val semiologyViewModel = SemiologyViewModel()
     val patientsViewModel = PatientsViewModel(repository)
     val profileViewModel = ProfileViewModel(prefStorage, repository, database)
+    val subscriptionViewModel = SubscriptionViewModel()
+    val adminViewModel = AdminViewModel(preferenceStorage = prefStorage)
 
     setContent {
       val systemInDark = isSystemInDarkTheme()
@@ -54,6 +58,8 @@ class MainActivity : ComponentActivity() {
         semiologyViewModel = semiologyViewModel,
         patientsViewModel = patientsViewModel,
         profileViewModel = profileViewModel,
+        subscriptionViewModel = subscriptionViewModel,
+        adminViewModel = adminViewModel,
         userDarkMode = userDarkMode,
         onToggleDarkMode = { dark ->
           userDarkMode = dark

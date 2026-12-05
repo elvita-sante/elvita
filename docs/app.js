@@ -155,6 +155,8 @@ function openModal(modalId) {
   if (modalId === 'modal-clinical-training') renderClinicalTraining('anamnesis');
   if (modalId === 'modal-all-preventions') renderAllPreventionsList();
   if (modalId === 'modal-settings') loadProfileToUI();
+  if (modalId === 'modal-subscription') renderSubscriptionModal();
+  if (modalId === 'modal-admin') renderAdminModal();
 }
 
 function closeModal(modalId) {
@@ -2263,3 +2265,495 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// 14. Mon Abonnement / EL VITA PREMIUM, Email Officiel & Accès Admin Discret (5 appuis logo)
+const OFFICIAL_ELVITA_EMAIL = 'elvita.sante@gmail.com';
+const STORAGE_KEY_WEB_INSTALL_UUID = 'elvita_web_anonymous_install_uuid';
+const STORAGE_KEY_WEB_INSTALL_DATE = 'elvita_web_install_first_seen';
+const STORAGE_KEY_WEB_ADMIN_SALT = 'elvita_web_admin_salt_hex';
+const STORAGE_KEY_WEB_ADMIN_HASH = 'elvita_web_admin_hash_hex';
+const STORAGE_KEY_WEB_ADMIN_FAILS = 'elvita_web_admin_failed_attempts';
+const STORAGE_KEY_WEB_ADMIN_LOCKOUT = 'elvita_web_admin_lockout_until_ms';
+
+const WEB_ADMIN_MIN_LEN = 8;
+const WEB_ADMIN_MAX_FAILS = 5;
+const WEB_ADMIN_LOCKOUT_MS = 5 * 60 * 1000;
+const WEB_ADMIN_SESSION_MS = 15 * 60 * 1000;
+
+let secretLogoTapTimestamps = [];
+let webAdminSessionExpiresAt = 0;
+let webAdminSelectedPeriod = '7 jours';
+let webAdminCustomStart = '';
+let webAdminCustomEnd = '';
+
+function getOrCreateAnonymousWebInstallUuid() {
+  let uuid = localStorage.getItem(STORAGE_KEY_WEB_INSTALL_UUID);
+  if (!uuid) {
+    uuid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'web-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36);
+    localStorage.setItem(STORAGE_KEY_WEB_INSTALL_UUID, uuid);
+  }
+  if (!localStorage.getItem(STORAGE_KEY_WEB_INSTALL_DATE)) {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    localStorage.setItem(STORAGE_KEY_WEB_INSTALL_DATE, `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`);
+  }
+  return uuid;
+}
+
+function getWebInstallFirstSeen() {
+  getOrCreateAnonymousWebInstallUuid();
+  return localStorage.getItem(STORAGE_KEY_WEB_INSTALL_DATE) || '—';
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  if (!hex || hex.length % 2 !== 0) return new Uint8Array(0);
+  const arr = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < arr.length; i++) {
+    arr[i] = parseInt(hex.substr(i * 2, 2), 16);
+  }
+  return arr;
+}
+
+function generateRandomSaltHex() {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return bytesToHex(bytes);
+}
+
+async function deriveWebAdminHashHex(code, saltHex) {
+  const saltBytes = hexToBytes(saltHex);
+  const enc = new TextEncoder().encode(code);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const baseKey = await crypto.subtle.importKey('raw', enc, { name: 'PBKDF2' }, false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+      baseKey,
+      256
+    );
+    return bytesToHex(new Uint8Array(bits));
+  }
+  // Fallback déterministe si contexte non-HTTPS local sans crypto.subtle
+  let acc = new Uint8Array(32);
+  for (let r = 0; r < 5000; r++) {
+    for (let i = 0; i < enc.length; i++) {
+      acc[(i + r) % 32] = (acc[(i + r) % 32] ^ enc[i] ^ saltBytes[i % saltBytes.length] ^ (r & 0xff)) & 0xff;
+    }
+  }
+  return bytesToHex(acc);
+}
+
+function constantTimeHexEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function hasConfiguredWebAdminCode() {
+  return Boolean(localStorage.getItem(STORAGE_KEY_WEB_ADMIN_SALT) && localStorage.getItem(STORAGE_KEY_WEB_ADMIN_HASH));
+}
+
+function isWebAdminAuthenticated() {
+  if (!webAdminSessionExpiresAt || Date.now() >= webAdminSessionExpiresAt) {
+    webAdminSessionExpiresAt = 0;
+    return false;
+  }
+  return true;
+}
+
+function getWebAdminLockoutRemainingSec() {
+  const until = parseInt(localStorage.getItem(STORAGE_KEY_WEB_ADMIN_LOCKOUT) || '0', 10);
+  const diff = until - Date.now();
+  if (diff <= 0) {
+    if (until > 0) {
+      localStorage.setItem(STORAGE_KEY_WEB_ADMIN_LOCKOUT, '0');
+      localStorage.setItem(STORAGE_KEY_WEB_ADMIN_FAILS, '0');
+    }
+    return 0;
+  }
+  return Math.ceil(diff / 1000);
+}
+
+function copyOfficialEmail() {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(OFFICIAL_ELVITA_EMAIL).then(() => {
+      alert('Adresse copiée : ' + OFFICIAL_ELVITA_EMAIL);
+    }).catch(() => {
+      alert('Email officiel : ' + OFFICIAL_ELVITA_EMAIL);
+    });
+  } else {
+    alert('Email officiel : ' + OFFICIAL_ELVITA_EMAIL);
+  }
+}
+
+function renderSubscriptionModal() {
+  const container = document.getElementById('subscription-modal-body');
+  if (!container) return;
+
+  const upcoming = [
+    { name: 'Imagerie médicale pédagogique', tier: 'PRO', status: 'En préparation', desc: 'Analyse assistée de photos de radiographie, échographie, scanner et IRM avec interprétation et conclusion pédagogique.' },
+    { name: 'ECG intelligent', tier: 'PRO PLUS', status: 'En préparation', desc: 'Lecture pédagogique assistée à partir d’une photo de tracé ECG.' },
+    { name: 'EEG intelligent', tier: 'PRO PLUS', status: 'À venir', desc: 'Analyse et explication pédagogique de tracés EEG photographiés.' },
+    { name: 'Études de cas cliniques complètes', tier: 'PRO PLUS', status: 'En préparation', desc: 'De l’interrogatoire jusqu’au traitement avec synthèse guidée.' },
+    { name: 'Story Time médical', tier: 'PRO PLUS', status: 'À venir', desc: 'Récits cliniques immersifs complets pour ancrer le raisonnement médical.' }
+  ];
+
+  container.innerHTML = `
+    <div style="margin-bottom: 14px;">
+      <h2 style="font-size: 20px; font-weight: 900; color: #0284C7;">Mon abonnement</h2>
+      <div style="font-size: 12px; color: var(--text-secondary);">EL VITA PREMIUM — Formules prévues et gratuité préservée</div>
+    </div>
+
+    <div class="card mb-3" style="border: 1.5px solid #10B981; background: rgba(16, 185, 129, 0.1);">
+      <div style="font-size: 13.5px; font-weight: 800; color: #10B981; margin-bottom: 4px;">Formule actuelle : EL VITA GRATUIT</div>
+      <div style="font-size: 12.5px; color: var(--text-primary); line-height: 1.5;">
+        Profitez gratuitement de toutes les fonctionnalités actuelles d'EL VITA. Toutes les fonctionnalités existantes restent accessibles sans restriction, y compris hors connexion.
+      </div>
+    </div>
+
+    <div class="offer-card" style="border-color: rgba(16, 185, 129, 0.55);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:15px; color:var(--text-primary);">EL VITA GRATUIT</strong>
+        <span class="offer-pill" style="background: rgba(16,185,129,0.18); color:#10B981;">ACTUELLEMENT ACTIF</span>
+      </div>
+      <div style="font-size:16px; font-weight:900; color:#10B981; margin-bottom:4px;">0 FCFA — Gratuit</div>
+      <div style="font-size:12px; color:var(--text-secondary); line-height:1.55;">
+        • Accès complet à Accueil, Clinique, Observation, Mise à jour, Mesures &amp; Glasgow, Évolution, Traitement, CAT, Conclusion, Analyses actuelles, Sémiologie, Pratique clinique et Dossiers patients.<br>
+        • Utilisation hors connexion intégralement conservée.
+      </div>
+    </div>
+
+    <div class="offer-card" style="border-color: rgba(2, 132, 199, 0.5);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:15px; color:var(--text-primary);">EL VITA PRO</strong>
+        <span class="offer-pill" style="background: rgba(2,132,199,0.18); color:#0284C7;">OFFRE PRÉVUE</span>
+      </div>
+      <div style="font-size:16px; font-weight:900; color:#0284C7;">2 500 FCFA / mois</div>
+      <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:6px;">Tarif envisagé — Abonnement non encore activé</div>
+      <div style="font-size:12px; color:var(--text-primary); line-height:1.55;">
+        • Module d'imagerie médicale pédagogique (Radiographie, Échographie, Scanner, IRM sur photo).<br>
+        • Interprétation pédagogique structurée et conclusion générale pédagogique.<br>
+        • Connexion Internet et moteur d'analyse en ligne requis.
+      </div>
+    </div>
+
+    <div class="offer-card" style="border-color: rgba(99, 102, 241, 0.55);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:15px; color:var(--text-primary);">EL VITA PRO PLUS</strong>
+        <span class="offer-pill" style="background: rgba(99,102,241,0.18); color:#6366F1;">OFFRE PRÉVUE</span>
+      </div>
+      <div style="font-size:16px; font-weight:900; color:#6366F1;">5 500 FCFA / an</div>
+      <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:6px;">Tarif envisagé — Abonnement non encore activé</div>
+      <div style="font-size:12px; color:var(--text-primary); line-height:1.55;">
+        • Toutes les futures fonctionnalités d'EL VITA PRO.<br>
+        • ECG intelligent (photo), EEG intelligent (photo), Études de cas cliniques complètes &amp; Story Time médical complet.<br>
+        • Connexion Internet et services en ligne requis.
+      </div>
+    </div>
+
+    <div style="font-size:14px; font-weight:800; color:var(--text-primary); margin: 14px 0 8px 0;">Futures fonctionnalités Premium</div>
+    ${upcoming.map(u => `
+      <div class="card mb-2" style="padding:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+          <strong style="font-size:13px; color:var(--text-primary);">${safeHtml(u.name)}</strong>
+          <div style="display:flex; gap:5px;">
+            <span class="offer-pill" style="background:rgba(2,132,199,0.15); color:#0284C7;">${u.tier}</span>
+            <span class="offer-pill" style="background:rgba(245,158,11,0.18); color:#D97706;">${u.status}</span>
+          </div>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); line-height:1.45;">${safeHtml(u.desc)}</div>
+      </div>
+    `).join('')}
+
+    <div class="disclaimer-banner" style="margin-top:12px;">
+      <span class="disclaimer-icon">⚕️</span>
+      <div style="font-size:12px; line-height:1.55;">
+        <strong>Mentions médicales obligatoires :</strong><br>
+        EL VITA est un outil pédagogique d'aide à l'apprentissage. Il ne pose pas de diagnostic et ne remplace pas le jugement du médecin, ni le raisonnement clinique de l'étudiant. L'étudiant doit relire et vérifier chaque information avant de l'utiliser.<br><br>
+        <em>Interprétation à confronter au contexte clinique. Données à vérifier.</em>
+      </div>
+    </div>
+  `;
+}
+
+function handleSecretLogoTap() {
+  const now = Date.now();
+  if (secretLogoTapTimestamps.length > 0 && now - secretLogoTapTimestamps[secretLogoTapTimestamps.length - 1] > 2500) {
+    secretLogoTapTimestamps = [];
+  }
+  secretLogoTapTimestamps.push(now);
+  if (secretLogoTapTimestamps.length >= 5) {
+    secretLogoTapTimestamps = [];
+    openModal('modal-admin');
+  }
+}
+
+function closeAdminModal() {
+  webAdminSessionExpiresAt = 0;
+  closeModal('modal-admin');
+}
+
+async function submitWebAdminSetup() {
+  const codeEl = document.getElementById('web-admin-setup-code');
+  const confirmEl = document.getElementById('web-admin-setup-confirm');
+  const errEl = document.getElementById('web-admin-error');
+  const code = (codeEl?.value || '').trim();
+  const confirm = (confirmEl?.value || '').trim();
+
+  if (hasConfiguredWebAdminCode()) {
+    renderAdminModal('Un code d’accès administrateur est déjà défini.');
+    return;
+  }
+  if (code.length < WEB_ADMIN_MIN_LEN) {
+    if (errEl) {
+      errEl.textContent = `Le code d'accès doit contenir au moins ${WEB_ADMIN_MIN_LEN} caractères.`;
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+  if (code !== confirm) {
+    if (errEl) {
+      errEl.textContent = 'La confirmation ne correspond pas au code saisi.';
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  const salt = generateRandomSaltHex();
+  const hash = await deriveWebAdminHashHex(code, salt);
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_SALT, salt);
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_HASH, hash);
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_FAILS, '0');
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_LOCKOUT, '0');
+  webAdminSessionExpiresAt = Date.now() + WEB_ADMIN_SESSION_MS;
+  renderAdminModal();
+}
+
+async function submitWebAdminLogin() {
+  const errEl = document.getElementById('web-admin-error');
+  const lockSec = getWebAdminLockoutRemainingSec();
+  if (lockSec > 0) {
+    if (errEl) {
+      errEl.textContent = `Accès temporairement verrouillé par sécurité. Réessayez dans ${lockSec} s.`;
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  if (!hasConfiguredWebAdminCode()) {
+    renderAdminModal();
+    return;
+  }
+
+  const code = (document.getElementById('web-admin-code')?.value || '').trim();
+  const salt = localStorage.getItem(STORAGE_KEY_WEB_ADMIN_SALT);
+  const expectedHash = localStorage.getItem(STORAGE_KEY_WEB_ADMIN_HASH);
+  const computed = await deriveWebAdminHashHex(code, salt);
+
+  if (code && constantTimeHexEqual(computed, expectedHash)) {
+    localStorage.setItem(STORAGE_KEY_WEB_ADMIN_FAILS, '0');
+    localStorage.setItem(STORAGE_KEY_WEB_ADMIN_LOCKOUT, '0');
+    webAdminSessionExpiresAt = Date.now() + WEB_ADMIN_SESSION_MS;
+    renderAdminModal();
+  } else {
+    const fails = parseInt(localStorage.getItem(STORAGE_KEY_WEB_ADMIN_FAILS) || '0', 10) + 1;
+    localStorage.setItem(STORAGE_KEY_WEB_ADMIN_FAILS, String(fails));
+    if (fails >= WEB_ADMIN_MAX_FAILS) {
+      localStorage.setItem(STORAGE_KEY_WEB_ADMIN_LOCKOUT, String(Date.now() + WEB_ADMIN_LOCKOUT_MS));
+      if (errEl) {
+        errEl.textContent = 'Trop de tentatives. Accès verrouillé pendant 5 minutes.';
+        errEl.style.display = 'block';
+      }
+    } else if (errEl) {
+      errEl.textContent = `Code d'accès invalide. Tentatives restantes : ${WEB_ADMIN_MAX_FAILS - fails}.`;
+      errEl.style.display = 'block';
+    }
+  }
+}
+
+async function submitWebAdminPasswordChange() {
+  if (!isWebAdminAuthenticated()) {
+    renderAdminModal();
+    return;
+  }
+  const msgEl = document.getElementById('web-admin-pw-msg');
+  const currentCode = (document.getElementById('web-admin-pw-current')?.value || '').trim();
+  const newCode = (document.getElementById('web-admin-pw-new')?.value || '').trim();
+  const confirmCode = (document.getElementById('web-admin-pw-confirm')?.value || '').trim();
+
+  const salt = localStorage.getItem(STORAGE_KEY_WEB_ADMIN_SALT);
+  const expectedHash = localStorage.getItem(STORAGE_KEY_WEB_ADMIN_HASH);
+  const currentComputed = await deriveWebAdminHashHex(currentCode, salt);
+  if (!constantTimeHexEqual(currentComputed, expectedHash)) {
+    if (msgEl) { msgEl.style.color = '#DC2626'; msgEl.textContent = 'Le code actuel est incorrect.'; }
+    return;
+  }
+  if (newCode.length < WEB_ADMIN_MIN_LEN) {
+    if (msgEl) { msgEl.style.color = '#DC2626'; msgEl.textContent = `Le nouveau code doit contenir au moins ${WEB_ADMIN_MIN_LEN} caractères.`; }
+    return;
+  }
+  if (newCode !== confirmCode) {
+    if (msgEl) { msgEl.style.color = '#DC2626'; msgEl.textContent = 'La confirmation ne correspond pas.'; }
+    return;
+  }
+  const nextSalt = generateRandomSaltHex();
+  const nextHash = await deriveWebAdminHashHex(newCode, nextSalt);
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_SALT, nextSalt);
+  localStorage.setItem(STORAGE_KEY_WEB_ADMIN_HASH, nextHash);
+  webAdminSessionExpiresAt = Date.now() + WEB_ADMIN_SESSION_MS;
+  if (msgEl) { msgEl.style.color = '#10B981'; msgEl.textContent = 'Code administrateur mis à jour avec succès.'; }
+}
+
+function setWebAdminPeriod(period) {
+  webAdminSelectedPeriod = period;
+  renderAdminModal();
+}
+
+function renderAdminModal(initialError = '') {
+  const body = document.getElementById('admin-modal-body');
+  if (!body) return;
+  const installUuid = getOrCreateAnonymousWebInstallUuid();
+  const firstSeen = getWebInstallFirstSeen();
+  const lockSec = getWebAdminLockoutRemainingSec();
+
+  if (!isWebAdminAuthenticated()) {
+    if (!hasConfiguredWebAdminCode()) {
+      body.innerHTML = `
+        <h2 style="font-size:18px; font-weight:900; color:#0284C7; margin-bottom:4px;">Accès privé propriétaire</h2>
+        <div style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Initialisation unique chiffrée (aucun code par défaut)</div>
+        <div class="card mb-3" style="border: 1px solid rgba(2,132,199,0.45); background: rgba(2,132,199,0.08);">
+          <div style="font-size:12px; color:var(--text-primary); line-height:1.5;">
+            Aucun code administrateur n'est encore enregistré sur cet appareil. Définissez votre code personnel (8 caractères minimum). Il sera haché via PBKDF2 salé et jamais conservé en clair.
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Nouveau code d'accès (8 car. min) :</label>
+          <input type="password" id="web-admin-setup-code" class="form-input" placeholder="Minimum 8 caractères">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirmer le code d'accès :</label>
+          <input type="password" id="web-admin-setup-confirm" class="form-input" placeholder="Répéter votre code">
+        </div>
+        <div id="web-admin-error" style="${initialError ? 'display:block;' : 'display:none;'} color:#DC2626; font-size:12px; font-weight:700; margin-bottom:10px;">${safeHtml(initialError)}</div>
+        <button class="btn-primary" onclick="submitWebAdminSetup()">Enregistrer mon code et accéder</button>
+      `;
+      return;
+    }
+
+    body.innerHTML = `
+      <h2 style="font-size:18px; font-weight:900; color:#0284C7; margin-bottom:4px;">Accès privé propriétaire</h2>
+      <div style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Espace d'administration EL VITA (Consultation uniquement)</div>
+      <div class="form-group">
+        <label class="form-label">Code d'accès administrateur :</label>
+        <input type="password" id="web-admin-code" class="form-input" ${lockSec > 0 ? 'disabled' : ''} placeholder="Entrez votre code d'accès">
+      </div>
+      <div id="web-admin-error" style="${lockSec > 0 || initialError ? 'display:block;' : 'display:none;'} color:#DC2626; font-size:12px; font-weight:700; margin-bottom:10px;">
+        ${lockSec > 0 ? `Accès verrouillé par sécurité (${lockSec} s).` : safeHtml(initialError)}
+      </div>
+      <button class="btn-primary" ${lockSec > 0 ? 'disabled' : ''} onclick="submitWebAdminLogin()">Vérifier et accéder</button>
+    `;
+    return;
+  }
+
+  const periods = ["Aujourd'hui", '7 jours', '30 jours', 'Personnalisée'];
+
+  body.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+      <div>
+        <h2 style="font-size:18px; font-weight:900; color:#0284C7;">Administration EL VITA</h2>
+        <div style="font-size:11.5px; color:var(--text-secondary);">Supervision &amp; Statistiques (Consultation uniquement)</div>
+      </div>
+      <button class="btn-danger-sm" onclick="closeAdminModal()">Déconnexion</button>
+    </div>
+
+    <div class="card mb-3" style="border:1px solid rgba(245,158,11,0.5); background:rgba(245,158,11,0.08);">
+      <strong style="color:#D97706; font-size:12.5px;">Service de synchronisation non activé</strong>
+      <div style="font-size:12px; margin-top:4px; color:var(--text-primary);">Les statistiques seront disponibles après l'activation du service de synchronisation.</div>
+    </div>
+
+    <div class="card mb-3">
+      <div style="font-size:12.5px; font-weight:800; color:var(--text-primary); margin-bottom:6px;">Périmètre &amp; Confidentialité des Données</div>
+      <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.55;">
+        • <strong>Installations :</strong> appareils dotés d'un UUID aléatoire anonyme.<br>
+        • <strong>Utilisateurs inscrits / actifs :</strong> comptes et activité synchronisés.<br>
+        • <strong>Secret médical :</strong> aucune donnée patient ou observation n'est collectée.<br>
+        • <strong>UUID local :</strong> <span style="color:#0284C7;">${safeHtml(installUuid)}</span> (init : ${safeHtml(firstSeen)})
+      </div>
+    </div>
+
+    <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Filtre de période</div>
+    <div class="pills-scroll" style="margin-bottom:10px;">
+      ${periods.map(p => `
+        <button type="button" class="pill-item ${webAdminSelectedPeriod === p ? 'active' : ''}" onclick="setWebAdminPeriod('${escapeJsArg(p)}')">${safeHtml(p)}</button>
+      `).join('')}
+    </div>
+    ${webAdminSelectedPeriod === 'Personnalisée' ? `
+      <div class="form-row mb-3">
+        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Début</label><input type="date" class="form-input" value="${safeHtml(webAdminCustomStart)}" onchange="webAdminCustomStart=this.value"></div>
+        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Fin</label><input type="date" class="form-input" value="${safeHtml(webAdminCustomEnd)}" onchange="webAdminCustomEnd=this.value"></div>
+      </div>
+    ` : ''}
+
+    <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Statistiques générales</div>
+    <div class="admin-stats-grid">
+      <div class="admin-metric-tile"><div class="admin-metric-label">Installations</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs inscrits</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs actifs</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Nouveaux utilisateurs</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs aujourd'hui</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs semaine / mois</div><div class="admin-metric-value">— / —</div></div>
+    </div>
+
+    <div style="font-size:13px; font-weight:800; margin:12px 0 8px 0;">Statistiques des abonnements</div>
+    <div class="admin-stats-grid">
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO PLUS</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnements actifs</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs gratuits</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Expirés</div><div class="admin-metric-value">—</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Annulés</div><div class="admin-metric-value">—</div></div>
+    </div>
+
+    <div class="card mb-3">
+      <div style="font-size:13px; font-weight:800; margin-bottom:6px;">Évolution, croissance &amp; répartition</div>
+      <div style="padding:18px; border-radius:10px; background:var(--surface-variant-dark); text-align:center; font-size:12px; color:var(--text-secondary);">
+        Aucune série statistique synchronisée. Les graphiques s'afficheront dès la connexion du service serveur.
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Tableau de suivi des abonnements (Lecture seule)</div>
+      <div class="course-table-wrap">
+        <table class="course-table">
+          <thead><tr><th>ID</th><th>Formule</th><th>Début</th><th>Exp.</th><th>Statut</th></tr></thead>
+          <tbody><tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucun abonnement synchronisé pour la période sélectionnée.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Sécurité &amp; Code d'accès propriétaire</div>
+      <div class="form-group"><input type="password" id="web-admin-pw-current" class="form-input" placeholder="Code actuel"></div>
+      <div class="form-group"><input type="password" id="web-admin-pw-new" class="form-input" placeholder="Nouveau code (8 car. min)"></div>
+      <div class="form-group"><input type="password" id="web-admin-pw-confirm" class="form-input" placeholder="Confirmer le nouveau code"></div>
+      <div id="web-admin-pw-msg" style="font-size:12px; font-weight:700; margin-bottom:6px;"></div>
+      <button class="btn-primary" onclick="submitWebAdminPasswordChange()">Mettre à jour le code</button>
+    </div>
+  `;
+}
+
+

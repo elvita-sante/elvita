@@ -15,7 +15,7 @@
 | **Modèle économique** | **100% Gratuit & Sans Publicité** |
 | **Architecture technique** | **100% Hors-ligne (Offline-First)** — Respect strict du secret médical |
 | **Compatibilité** | **Multiplateforme** : Application native Android (.APK) & Application iOS iPhone (PWA installable) |
-| **Contact officiel** | `dossoualbert00@gmail.com` |
+| **Contact officiel** | `elvita.sante@gmail.com` |
 
 ---
 

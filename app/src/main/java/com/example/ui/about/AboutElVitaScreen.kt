@@ -7,10 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,8 +71,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -81,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.ui.admin.LogoTapSequenceDetector
 import com.example.ui.components.LegalDisclaimerBanner
 import com.example.ui.theme.AlertGreen
 import com.example.ui.theme.AlertGreenContainer
@@ -90,14 +102,27 @@ import com.example.ui.theme.MedicalBlue
 import com.example.ui.theme.MedicalTeal
 import com.example.ui.theme.NavyDark
 
-const val OFFICIAL_EMAIL = "dossoualbert00@gmail.com"
+const val OFFICIAL_EMAIL = "elvita.sante@gmail.com"
+const val WHATSAPP_COMMUNITY_URL = "https://chat.whatsapp.com/DRrmb4H0OfvEUhUCYO0j0N?s=cl&p=a&iam=2"
+const val FACEBOOK_PAGE_URL = "https://www.facebook.com/profile.php?id=61596435045024"
 
 @Composable
 fun AboutElVitaScreen(
   onBack: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  onSecretAdminTrigger: () -> Unit = {}
 ) {
   val context = LocalContext.current
+  val logoTapDetector = remember { LogoTapSequenceDetector() }
+
+  fun openExternalUrl(url: String, fallbackLabel: String) {
+    try {
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+      context.startActivity(intent)
+    } catch (e: Exception) {
+      Toast.makeText(context, "Impossible d'ouvrir $fallbackLabel sur cet appareil.", Toast.LENGTH_SHORT).show()
+    }
+  }
 
   fun openEmailClient(subject: String = "Contact El Vita") {
     try {
@@ -210,7 +235,16 @@ fun AboutElVitaScreen(
               .size(80.dp)
               .clip(RoundedCornerShape(18.dp))
               .background(NavyDark)
-              .padding(4.dp),
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+              ) {
+                if (logoTapDetector.registerTap()) {
+                  onSecretAdminTrigger()
+                }
+              }
+              .padding(4.dp)
+              .testTag("about_elvita_logo"),
             contentAlignment = Alignment.Center
           ) {
             Image(
@@ -795,6 +829,103 @@ fun AboutElVitaScreen(
     }
 
     // ══════════════════════════════════════════════════════
+    // SECTION : REJOIGNEZ NOTRE COMMUNAUTÉ (WHATSAPP & FACEBOOK)
+    // ══════════════════════════════════════════════════════
+    item {
+      Card(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp)
+          .testTag("section_community"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+      ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(
+            text = "Rejoignez notre communauté",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+          )
+          Text(
+            text = "Échangez avec les étudiants en médecine et suivez les nouveautés officielles d'EL VITA.",
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
+
+          // Lien WhatsApp
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .background(Color(0xFF25D366).copy(alpha = 0.12f))
+              .border(1.dp, Color(0xFF25D366).copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+              .clickable { openExternalUrl(WHATSAPP_COMMUNITY_URL, "la communauté WhatsApp") }
+              .padding(horizontal = 14.dp, vertical = 14.dp)
+              .testTag("community_whatsapp_button"),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            WhatsAppBrandIcon(modifier = Modifier.size(34.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Rejoindre notre communauté WhatsApp",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = "Groupe d'entraide et retours étudiants EL VITA",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+              contentDescription = "Ouvrir WhatsApp",
+              tint = Color(0xFF16A34A),
+              modifier = Modifier.size(18.dp)
+            )
+          }
+
+          // Lien Facebook
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(14.dp))
+              .background(Color(0xFF1877F2).copy(alpha = 0.11f))
+              .border(1.dp, Color(0xFF1877F2).copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+              .clickable { openExternalUrl(FACEBOOK_PAGE_URL, "la page Facebook") }
+              .padding(horizontal = 14.dp, vertical = 14.dp)
+              .testTag("community_facebook_button"),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            FacebookBrandIcon(modifier = Modifier.size(34.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Suivre EL VITA sur Facebook",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = "Actualités pédagogiques et annonces officielles",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+              contentDescription = "Ouvrir Facebook",
+              tint = Color(0xFF1877F2),
+              modifier = Modifier.size(18.dp)
+            )
+          }
+        }
+      }
+    }
+
+    // ══════════════════════════════════════════════════════
     // SECTION : PROPRIÉTÉ INTELLECTUELLE
     // ══════════════════════════════════════════════════════
     item {
@@ -1191,6 +1322,77 @@ fun AppInfoRow(label: String, value: String) {
       text = value,
       style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
       color = MaterialTheme.colorScheme.onSurface
+    )
+  }
+}
+
+@Composable
+private fun WhatsAppBrandIcon(modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    drawCircle(color = Color(0xFF25D366), radius = w * 0.48f)
+
+    // Bulle de discussion blanche
+    val strokeW = w * 0.085f
+    drawArc(
+      color = Color.White,
+      startAngle = 145f,
+      sweepAngle = 315f,
+      useCenter = false,
+      topLeft = Offset(w * 0.21f, h * 0.21f),
+      size = Size(w * 0.58f, h * 0.58f),
+      style = Stroke(width = strokeW, cap = StrokeCap.Round)
+    )
+    val tailPath = Path().apply {
+      moveTo(w * 0.28f, h * 0.67f)
+      lineTo(w * 0.21f, h * 0.80f)
+      lineTo(w * 0.36f, h * 0.75f)
+    }
+    drawPath(
+      path = tailPath,
+      color = Color.White,
+      style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    // Combiné téléphonique stylisé au centre
+    val handset = Path().apply {
+      moveTo(w * 0.40f, h * 0.37f)
+      quadraticTo(w * 0.42f, h * 0.57f, w * 0.62f, h * 0.60f)
+    }
+    drawPath(
+      path = handset,
+      color = Color.White,
+      style = Stroke(width = strokeW * 1.15f, cap = StrokeCap.Round)
+    )
+  }
+}
+
+@Composable
+private fun FacebookBrandIcon(modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    drawRoundRect(
+      color = Color(0xFF1877F2),
+      cornerRadius = CornerRadius(w * 0.24f, h * 0.24f)
+    )
+    val fPath = Path().apply {
+      moveTo(w * 0.55f, h * 0.84f)
+      lineTo(w * 0.55f, h * 0.37f)
+      quadraticTo(w * 0.55f, h * 0.26f, w * 0.67f, h * 0.26f)
+      lineTo(w * 0.72f, h * 0.26f)
+    }
+    drawPath(
+      path = fPath,
+      color = Color.White,
+      style = Stroke(width = w * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawLine(
+      color = Color.White,
+      start = Offset(w * 0.42f, h * 0.52f),
+      end = Offset(w * 0.68f, h * 0.52f),
+      strokeWidth = w * 0.12f,
+      cap = StrokeCap.Round
     )
   }
 }

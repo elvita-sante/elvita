@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.PreventionTopic
+import com.example.ui.admin.LogoTapSequenceDetector
 import com.example.ui.components.AlertLevelChip
 import com.example.ui.components.LegalDisclaimerBanner
 import com.example.ui.theme.AlertGreen
@@ -91,11 +94,14 @@ fun HomeScreen(
   onOpenNewVitals: () -> Unit,
   onOpenNewObservation: () -> Unit,
   onOpenNewUpdate: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  onOpenSubscription: () -> Unit = {},
+  onSecretAdminTrigger: () -> Unit = {}
 ) {
   val state by viewModel.uiState.collectAsState()
   var selectedPreventionTopic by remember { mutableStateOf<PreventionTopic?>(null) }
   var showPreventionLibrary by remember { mutableStateOf(false) }
+  val logoTapDetector = remember { LogoTapSequenceDetector() }
 
   if (selectedPreventionTopic != null) {
     BackHandler { selectedPreventionTopic = null }
@@ -147,7 +153,16 @@ fun HomeScreen(
                   .size(42.dp)
                   .clip(RoundedCornerShape(10.dp))
                   .background(Color.White)
-                  .padding(2.dp),
+                  .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                  ) {
+                    if (logoTapDetector.registerTap()) {
+                      onSecretAdminTrigger()
+                    }
+                  }
+                  .padding(2.dp)
+                  .testTag("home_elvita_logo"),
                 contentAlignment = Alignment.Center
               ) {
                 Image(
@@ -363,6 +378,72 @@ fun HomeScreen(
             onClick = onOpenDossiers,
             modifier = Modifier.weight(1f)
           )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Entrée dédiée : Abonnement / EL VITA PREMIUM (sans encombrer ni ajouter d'onglet)
+        Card(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenSubscription() }
+            .testTag("home_subscription_card"),
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          border = androidx.compose.foundation.BorderStroke(1.2.dp, MedicalBlue.copy(alpha = 0.45f))
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Box(
+              modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                  Brush.linearGradient(listOf(NavyDark, MedicalBlue))
+                ),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.WorkspacePremium,
+                contentDescription = "Abonnement EL VITA PREMIUM",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+              )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Text(
+                  text = "Abonnement / EL VITA PREMIUM",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+              }
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = "Formule gratuite active · Découvrir les formules Pro & Pro Plus",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+              contentDescription = "Ouvrir Mon abonnement",
+              tint = MedicalBlue,
+              modifier = Modifier.size(18.dp)
+            )
+          }
         }
       }
     }

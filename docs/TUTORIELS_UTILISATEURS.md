@@ -38,7 +38,7 @@ En stage ou en garde, on a souvent 3 problèmes :
 ✅ *Calculateurs intelligents* (PAM, IMC, Glasgow, Cockcroft-Gault, NFS 6 volets, BU, Hémostase…) qui donnent une **interprétation pédagogique** et pas seulement un chiffre brut.
 ✅ *Encyclopédie complète* pour réviser entre deux malades : **23 fiches prévention**, **304 fiches sémiologie**, **31 cours médicaux** et **90 QCM**.
 
-👉 Même si vous voulez juste tester, faites un essai de 2 minutes sur un cas fictif et partagez vos remarques à Albert DOSSOU (`dossoualbert00@gmail.com`).
+👉 Même si vous voulez juste tester, faites un essai de 2 minutes sur un cas fictif et partagez vos remarques à Albert DOSSOU (`elvita.sante@gmail.com`).
 
 ---
 
@@ -140,7 +140,7 @@ Quatre vidéos fluides sont prêtes dans le dossier `docs/videos/` pour être pa
 * **Sur Android :** ouvrez le fichier `EL VITA.apk` → *Paramètres* → cochez *Autoriser cette source* → *Installer*.
 * **Sur iPhone :** ouvrez Safari sur `https://dossoualbert00-commits.github.io/elvita/` → bouton *Partager* (carré avec flèche vers le haut) → *Sur l'écran d'accueil* → *Ajouter*.
 
-> 💡 **Appel aux testeurs volontaires :** Même si vous n'utilisez pas l'application tous les jours, prenez 3 minutes pour tester un parcours et envoyer vos remarques ou idées d'amélioration à **Albert DOSSOU** (`dossoualbert00@gmail.com`).
+> 💡 **Appel aux testeurs volontaires :** Même si vous n'utilisez pas l'application tous les jours, prenez 3 minutes pour tester un parcours et envoyer vos remarques ou idées d'amélioration à **Albert DOSSOU** (`elvita.sante@gmail.com`).
 
 ---
 *Document pédagogique officiel EL VITA — Fondateur & Propriétaire : Albert DOSSOU.*
