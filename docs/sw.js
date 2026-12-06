@@ -1,10 +1,11 @@
 // EL VITA Service Worker - Network-first for navigation, Cache-first for assets with offline support
-const CACHE_NAME = 'elvita-cache-v8';
+const CACHE_NAME = 'elvita-cache-v9';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './styles.css',
   './medical_data.js',
+  './firebase-sync.js',
   './app.js',
   './manifest.json',
   './assets/logo.png',

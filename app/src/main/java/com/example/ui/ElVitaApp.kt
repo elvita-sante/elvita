@@ -16,15 +16,27 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.admin.attemptAutoSignIn
+import com.example.data.admin.authStateFlow
+import com.example.data.admin.isFirebaseInitialized
 import com.example.ui.about.AboutElVitaScreen
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.flow.flowOf
 import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.admin.AdminLoginScreen
 import com.example.ui.admin.AdminViewModel
@@ -76,6 +88,30 @@ fun ElVitaApp(
   enableBackHandler: Boolean = true
 ) {
   MyApplicationTheme(darkTheme = userDarkMode) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val firebaseReady = remember(context) { isFirebaseInitialized(context) }
+    val currentUser by remember(firebaseReady) {
+      if (firebaseReady) Firebase.auth.authStateFlow() else flowOf<FirebaseUser?>(null)
+    }.collectAsStateWithLifecycle(initialValue = if (firebaseReady) Firebase.auth.currentUser else null)
+
+    LaunchedEffect(firebaseReady) {
+      if (firebaseReady) {
+        val credentialManager = CredentialManager.create(context)
+        attemptAutoSignIn(
+          context = context,
+          credentialManager = credentialManager,
+          onAuthSuccess = { adminViewModel.onGoogleAuthStateChanged(Firebase.auth.currentUser?.email) },
+          onUnauthenticated = {},
+          scope = scope
+        )
+      }
+    }
+
+    LaunchedEffect(currentUser?.uid) {
+      adminViewModel.onGoogleAuthStateChanged(currentUser?.email)
+    }
+
     var currentScreen by remember { mutableStateOf(AppScreen.MAIN_TABS) }
     var currentTab by remember { mutableIntStateOf(0) }
     var clinicalSubTab by remember { mutableIntStateOf(0) }
@@ -237,7 +273,11 @@ fun ElVitaApp(
               viewModel = profileViewModel,
               onBack = { currentScreen = AppScreen.MAIN_TABS },
               onToggleTheme = onToggleDarkMode,
-              onNavigateToAbout = { currentScreen = AppScreen.ABOUT_EL_VITA_OVERLAY }
+              onNavigateToAbout = { currentScreen = AppScreen.ABOUT_EL_VITA_OVERLAY },
+              onGoogleSyncSuccess = {
+                val email = if (firebaseReady) Firebase.auth.currentUser?.email else null
+                adminViewModel.onGoogleAuthStateChanged(email)
+              }
             )
           }
           AppScreen.ABOUT_EL_VITA_OVERLAY -> {

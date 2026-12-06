@@ -1,0 +1,147 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Filet de sécurité global (Refus par défaut)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitives de sécurité durcies
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDayString(day) {
+      return day is string && day.size() == 10 && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'dossoualbert00@gmail.com' ||
+          request.auth.token.email == 'elvita.sante@gmail.com'
+        ))
+      );
+    }
+
+    // 3. Schémas de validation
+    function isValidTelemetryInstall(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.installUuid is string &&
+             data.installUuid.size() >= 1 &&
+             data.installUuid.size() <= 64 &&
+             data.installUuid.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.platform in ['ANDROID', 'WEB_IOS'] &&
+             data.plan in ['FREE', 'PRO', 'PRO_PLUS'] &&
+             data.subscriptionStatus in ['ACTIVE', 'EXPIRED', 'CANCELLED'] &&
+             isValidDayString(data.firstSeenDay) &&
+             isValidDayString(data.lastActiveDay) &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 24 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRole(data) {
+      return data.uid is string &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 120)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    // 4. Télémétrie anonyme (aucune donnée clinique ni PII)
+    match /telemetry_installs/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'installUuid', 'platform', 'plan',
+                         'subscriptionStatus', 'firstSeenDay', 'lastActiveDay',
+                         'appVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'installUuid', 'platform', 'plan',
+                         'subscriptionStatus', 'firstSeenDay', 'lastActiveDay',
+                         'appVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTelemetryInstall(incoming()) &&
+                       (isAdmin() || (incoming().plan == 'FREE' && incoming().subscriptionStatus == 'ACTIVE'));
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidTelemetryInstall(incoming()) && (
+                         (
+                           isAdmin() &&
+                           incoming().userId == existing().userId &&
+                           incoming().installUuid == existing().installUuid &&
+                           incoming().firstSeenDay == existing().firstSeenDay &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'platform', 'plan', 'subscriptionStatus', 'lastActiveDay', 'appVersion', 'updatedAt'
+                           ])
+                         ) || (
+                           request.auth.uid == userId &&
+                           incoming().userId == existing().userId &&
+                           incoming().installUuid == existing().installUuid &&
+                           incoming().firstSeenDay == existing().firstSeenDay &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().plan == existing().plan &&
+                           incoming().subscriptionStatus == existing().subscriptionStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'platform', 'lastActiveDay', 'appVersion', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    // 5. Registre des administrateurs autorisés
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(adminId) &&
+                       incoming().uid == adminId &&
+                       incoming().keys().hasAll(['uid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'note', 'createdAt']) &&
+                       isValidAdminRole(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(adminId) &&
+                       isValidAdminRole(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['note']);
+
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+  }
+}

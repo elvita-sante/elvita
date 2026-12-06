@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.example.data.admin.FirebaseTelemetrySyncRepository
 import com.example.data.local.AppDatabase
 import com.example.data.repository.MedicalRepository
 import com.example.data.storage.AndroidSharedPrefsStorage
@@ -43,7 +44,11 @@ class MainActivity : ComponentActivity() {
     val patientsViewModel = PatientsViewModel(repository)
     val profileViewModel = ProfileViewModel(prefStorage, repository, database)
     val subscriptionViewModel = SubscriptionViewModel()
-    val adminViewModel = AdminViewModel(preferenceStorage = prefStorage)
+    val telemetryRepository = FirebaseTelemetrySyncRepository(applicationContext, prefStorage)
+    val adminViewModel = AdminViewModel(
+      preferenceStorage = prefStorage,
+      telemetryRepository = telemetryRepository
+    )
 
     setContent {
       val systemInDark = isSystemInDarkTheme()

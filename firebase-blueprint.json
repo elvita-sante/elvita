@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "TelemetryInstall": {
+      "title": "TelemetryInstall",
+      "description": "Anonymous device and subscription telemetry record keyed by authenticated user UID. Never stores patient, clinical, observation, or lab data.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this telemetry document."
+        },
+        "installUuid": {
+          "type": "string",
+          "description": "Random anonymous installation identifier generated locally on the device."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["ANDROID", "WEB_IOS"],
+          "description": "Client platform reporting the anonymous installation heartbeat."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["FREE", "PRO", "PRO_PLUS"],
+          "description": "Current subscription plan tier."
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "EXPIRED", "CANCELLED"],
+          "description": "Current subscription lifecycle status."
+        },
+        "firstSeenDay": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD of first initialization."
+        },
+        "lastActiveDay": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD of most recent activity."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Client application version string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of document creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "installUuid",
+        "platform",
+        "plan",
+        "subscriptionStatus",
+        "firstSeenDay",
+        "lastActiveDay",
+        "appVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit administrator role entry mapped by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase UID of the authorized administrator."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional role label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of role assignment (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/telemetry_installs/{userId}": {
+      "schema": {
+        "$ref": "#/entities/TelemetryInstall"
+      },
+      "description": "Stores strictly anonymous installation and subscription status telemetry per authenticated user."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Registry of administrator UIDs authorized to read aggregated telemetry."
+    }
+  }
+}

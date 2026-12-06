@@ -2618,9 +2618,91 @@ async function submitWebAdminPasswordChange() {
   if (msgEl) { msgEl.style.color = '#10B981'; msgEl.textContent = 'Code administrateur mis à jour avec succès.'; }
 }
 
+let webAdminFirebaseSnapshot = null;
+let webAdminSyncLoading = false;
+let webAdminGoogleError = '';
+
+function updateWebGoogleSyncUI() {
+  const statusEl = document.getElementById('web-google-sync-status');
+  const signInBtn = document.getElementById('web-google-signin-btn');
+  const signOutBtn = document.getElementById('web-google-signout-btn');
+  const user = window.ElVitaFirebaseSync ? window.ElVitaFirebaseSync.getCurrentUser() : null;
+
+  if (statusEl) {
+    if (user) {
+      statusEl.style.color = '#10B981';
+      statusEl.textContent = `Connecté : ${user.email || user.uid.slice(0, 8)} — Synchronisation active`;
+    } else {
+      statusEl.style.color = 'var(--text-secondary)';
+      statusEl.textContent = 'Non connecté (utilisation 100 % hors ligne conservée)';
+    }
+  }
+  if (signInBtn) signInBtn.style.display = user ? 'none' : 'inline-flex';
+  if (signOutBtn) signOutBtn.style.display = user ? 'inline-flex' : 'none';
+}
+
+window.onElVitaFirebaseAuthChange = function () {
+  updateWebGoogleSyncUI();
+  if (isWebAdminAuthenticated()) {
+    refreshWebAdminSnapshot();
+  }
+};
+
+async function triggerWebGoogleSignIn() {
+  webAdminGoogleError = '';
+  if (!window.ElVitaFirebaseSync) {
+    alert('Module Firebase non disponible hors ligne.');
+    return;
+  }
+  try {
+    await window.ElVitaFirebaseSync.signInWithGoogle();
+    updateWebGoogleSyncUI();
+    if (isWebAdminAuthenticated()) {
+      await refreshWebAdminSnapshot();
+    }
+  } catch (err) {
+    const msg = err && err.message ? err.message : 'Échec de la connexion Google.';
+    webAdminGoogleError = msg;
+    if (isWebAdminAuthenticated()) {
+      renderAdminModal();
+    } else {
+      alert(msg);
+    }
+  }
+}
+
+async function triggerWebGoogleSignOut() {
+  webAdminGoogleError = '';
+  if (window.ElVitaFirebaseSync) {
+    await window.ElVitaFirebaseSync.signOut();
+  }
+  webAdminFirebaseSnapshot = null;
+  updateWebGoogleSyncUI();
+  if (isWebAdminAuthenticated()) {
+    renderAdminModal();
+  }
+}
+
+async function refreshWebAdminSnapshot() {
+  if (!window.ElVitaFirebaseSync) return;
+  webAdminSyncLoading = true;
+  renderAdminModal();
+  webAdminFirebaseSnapshot = await window.ElVitaFirebaseSync.fetchAdminSnapshot(
+    webAdminSelectedPeriod,
+    webAdminCustomStart,
+    webAdminCustomEnd
+  );
+  webAdminSyncLoading = false;
+  renderAdminModal();
+}
+
 function setWebAdminPeriod(period) {
   webAdminSelectedPeriod = period;
-  renderAdminModal();
+  if (isWebAdminAuthenticated() && window.ElVitaFirebaseSync) {
+    refreshWebAdminSnapshot();
+  } else {
+    renderAdminModal();
+  }
 }
 
 function renderAdminModal(initialError = '') {
@@ -2669,7 +2751,18 @@ function renderAdminModal(initialError = '') {
     return;
   }
 
+  if (window.ElVitaFirebaseSync && !webAdminFirebaseSnapshot && !webAdminSyncLoading) {
+    refreshWebAdminSnapshot();
+  }
+
   const periods = ["Aujourd'hui", '7 jours', '30 jours', 'Personnalisée'];
+  const snap = webAdminFirebaseSnapshot;
+  const syncActive = Boolean(snap && snap.active);
+  const gUser = window.ElVitaFirebaseSync ? window.ElVitaFirebaseSync.getCurrentUser() : null;
+  const gen = (snap && snap.general) || {};
+  const subs = (snap && snap.subs) || {};
+  const rows = (snap && snap.rows) || [];
+  const fmt = v => (syncActive && v !== undefined && v !== null) ? String(v) : '—';
 
   body.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
@@ -2680,9 +2773,20 @@ function renderAdminModal(initialError = '') {
       <button class="btn-danger-sm" onclick="closeAdminModal()">Déconnexion</button>
     </div>
 
-    <div class="card mb-3" style="border:1px solid rgba(245,158,11,0.5); background:rgba(245,158,11,0.08);">
-      <strong style="color:#D97706; font-size:12.5px;">Service de synchronisation non activé</strong>
-      <div style="font-size:12px; margin-top:4px; color:var(--text-primary);">Les statistiques seront disponibles après l'activation du service de synchronisation.</div>
+    <div class="card mb-3" style="border:1px solid ${syncActive ? 'rgba(16,185,129,0.55)' : 'rgba(245,158,11,0.5)'}; background:${syncActive ? 'rgba(16,185,129,0.08)' : 'rgba(245,158,11,0.08)'};">
+      <strong style="color:${syncActive ? '#10B981' : '#D97706'}; font-size:12.5px;">
+        ${webAdminSyncLoading ? 'Chargement Firebase en cours...' : (syncActive ? 'Synchronisation Firebase active' : 'Synchronisation Firebase en attente')}
+      </strong>
+      <div style="font-size:12px; margin-top:4px; color:var(--text-primary);">
+        ${safeHtml(snap && snap.message ? snap.message : "Connectez votre compte Google administrateur ci-dessous pour activer la synchronisation Firebase.")}
+      </div>
+      ${gUser ? `<div style="font-size:11.5px; margin-top:6px; color:var(--text-secondary);">Compte Google : <strong>${safeHtml(gUser.email || gUser.uid)}</strong></div>` : ''}
+      ${webAdminGoogleError ? `<div style="font-size:11.5px; margin-top:6px; color:#DC2626; font-weight:700;">${safeHtml(webAdminGoogleError)}</div>` : ''}
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        ${!syncActive ? `<button type="button" class="btn-primary" onclick="triggerWebGoogleSignIn()">${gUser ? 'Changer de compte Google' : 'Activer avec Google (Compte Propriétaire)'}</button>` : ''}
+        ${syncActive ? `<button type="button" class="btn-secondary-sm" onclick="refreshWebAdminSnapshot()">Actualiser</button>` : ''}
+        ${gUser ? `<button type="button" class="btn-secondary-sm" onclick="triggerWebGoogleSignOut()">Déconnecter Google</button>` : ''}
+      </div>
     </div>
 
     <div class="card mb-3">
@@ -2706,33 +2810,27 @@ function renderAdminModal(initialError = '') {
         <div class="form-group" style="margin-bottom:0;"><label class="form-label">Début</label><input type="date" class="form-input" value="${safeHtml(webAdminCustomStart)}" onchange="webAdminCustomStart=this.value"></div>
         <div class="form-group" style="margin-bottom:0;"><label class="form-label">Fin</label><input type="date" class="form-input" value="${safeHtml(webAdminCustomEnd)}" onchange="webAdminCustomEnd=this.value"></div>
       </div>
+      <button type="button" class="btn-secondary-sm mb-3" onclick="refreshWebAdminSnapshot()">Actualiser la période</button>
     ` : ''}
 
     <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Statistiques générales</div>
     <div class="admin-stats-grid">
-      <div class="admin-metric-tile"><div class="admin-metric-label">Installations</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs inscrits</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs actifs</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Nouveaux utilisateurs</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs aujourd'hui</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs semaine / mois</div><div class="admin-metric-value">— / —</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Installations</div><div class="admin-metric-value">${fmt(gen.installations)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs inscrits</div><div class="admin-metric-value">${fmt(gen.registered)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs actifs</div><div class="admin-metric-value">${fmt(gen.activePeriod)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Nouveaux utilisateurs</div><div class="admin-metric-value">${fmt(gen.newUsers)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs aujourd'hui</div><div class="admin-metric-value">${fmt(gen.activeToday)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Actifs semaine / mois</div><div class="admin-metric-value">${fmt(gen.activeWeek)} / ${fmt(gen.activeMonth)}</div></div>
     </div>
 
     <div style="font-size:13px; font-weight:800; margin:12px 0 8px 0;">Statistiques des abonnements</div>
     <div class="admin-stats-grid">
-      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO PLUS</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnements actifs</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs gratuits</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Expirés</div><div class="admin-metric-value">—</div></div>
-      <div class="admin-metric-tile"><div class="admin-metric-label">Annulés</div><div class="admin-metric-value">—</div></div>
-    </div>
-
-    <div class="card mb-3">
-      <div style="font-size:13px; font-weight:800; margin-bottom:6px;">Évolution, croissance &amp; répartition</div>
-      <div style="padding:18px; border-radius:10px; background:var(--surface-variant-dark); text-align:center; font-size:12px; color:var(--text-secondary);">
-        Aucune série statistique synchronisée. Les graphiques s'afficheront dès la connexion du service serveur.
-      </div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO</div><div class="admin-metric-value">${fmt(subs.pro)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnés PRO PLUS</div><div class="admin-metric-value">${fmt(subs.proPlus)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Abonnements actifs</div><div class="admin-metric-value">${fmt(subs.activeSubs)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Utilisateurs gratuits</div><div class="admin-metric-value">${fmt(subs.freeUsers)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Expirés</div><div class="admin-metric-value">${fmt(subs.expired)}</div></div>
+      <div class="admin-metric-tile"><div class="admin-metric-label">Annulés</div><div class="admin-metric-value">${fmt(subs.cancelled)}</div></div>
     </div>
 
     <div class="card mb-3">
@@ -2740,7 +2838,11 @@ function renderAdminModal(initialError = '') {
       <div class="course-table-wrap">
         <table class="course-table">
           <thead><tr><th>ID</th><th>Formule</th><th>Début</th><th>Exp.</th><th>Statut</th></tr></thead>
-          <tbody><tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucun abonnement synchronisé pour la période sélectionnée.</td></tr></tbody>
+          <tbody>
+            ${rows.length === 0
+              ? `<tr><td colspan="5" style="text-align:center; color:var(--text-secondary);">Aucun enregistrement synchronisé pour la période sélectionnée.</td></tr>`
+              : rows.map(r => `<tr><td>${safeHtml(r.id)}</td><td>${safeHtml(r.plan)}</td><td>${safeHtml(r.start)}</td><td>${safeHtml(r.exp)}</td><td>${safeHtml(r.status)}</td></tr>`).join('')}
+          </tbody>
         </table>
       </div>
     </div>
@@ -2755,5 +2857,10 @@ function renderAdminModal(initialError = '') {
     </div>
   `;
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  updateWebGoogleSyncUI();
+});
+
 
 

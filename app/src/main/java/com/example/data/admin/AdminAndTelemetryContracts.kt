@@ -88,6 +88,8 @@ interface TelemetrySyncRepository {
   val isSyncConfigured: Boolean
   fun getOrCreateAnonymousInstallUuid(): String
   fun getLocalInstallFirstSeen(): String
+  suspend fun syncAuthenticatedHeartbeat(appVersion: String = "1.0.0"): Result<Unit> =
+    Result.success(Unit)
   suspend fun fetchAdminDashboardSnapshot(
     period: AdminPeriodFilter,
     customRange: CustomPeriodRange? = null
@@ -123,6 +125,9 @@ class UnconnectedTelemetrySyncRepository(
     getOrCreateAnonymousInstallUuid()
     return preferenceStorage.getString(KEY_INSTALL_FIRST_SEEN, "—") ?: "—"
   }
+
+  override suspend fun syncAuthenticatedHeartbeat(appVersion: String): Result<Unit> =
+    Result.success(Unit)
 
   override suspend fun fetchAdminDashboardSnapshot(
     period: AdminPeriodFilter,

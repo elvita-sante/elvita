@@ -78,14 +78,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.data.admin.GoogleSignInButton
+import com.example.data.admin.authStateFlow
+import com.example.data.admin.isFirebaseInitialized
+import com.example.data.admin.signOutGoogle
 import com.example.ui.components.LegalDisclaimerBanner
 import com.example.ui.theme.AlertGreen
 import com.example.ui.theme.MedicalBlue
 import com.example.ui.theme.MedicalTeal
 import com.example.ui.theme.NavyDark
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 val MEDICAL_YEARS = listOf(
@@ -103,9 +113,16 @@ fun ProfileScreen(
   onBack: () -> Unit,
   onToggleTheme: (Boolean) -> Unit,
   onNavigateToAbout: () -> Unit = {},
+  onGoogleSyncSuccess: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+  val firebaseReady = remember(context) { isFirebaseInitialized(context) }
+  val firebaseUser by remember(firebaseReady) {
+    if (firebaseReady) Firebase.auth.authStateFlow() else flowOf<FirebaseUser?>(null)
+  }.collectAsState(initial = if (firebaseReady) Firebase.auth.currentUser else null)
   val profile by viewModel.profile.collectAsState()
   val stats by viewModel.stats.collectAsState()
 
@@ -540,6 +557,74 @@ fun ProfileScreen(
                 onToggleTheme(checked)
               }
             )
+          }
+        }
+      }
+    }
+
+    // Synchronisation Cloud Google (Optionnelle — n'envoie aucune donnée médicale)
+    if (firebaseReady) {
+      item {
+        Card(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+              text = "Compte Google & Synchronisation",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = "Optionnel : utilisez votre compte Google pour synchroniser votre présence anonyme (Android / Web). Vos dossiers patients, observations et analyses restent 100 % hors ligne sur cet appareil.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val user = firebaseUser
+            if (user == null) {
+              GoogleSignInButton(
+                label = "Se connecter avec Google",
+                onAuthSuccess = {
+                  onGoogleSyncSuccess()
+                  Toast.makeText(context, "Synchronisation Google activée", Toast.LENGTH_SHORT).show()
+                },
+                onAuthError = { msg ->
+                  Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
+                tag = "profile_google_signin_button"
+              )
+            } else {
+              Text(
+                text = "Connecté : ${user.email ?: user.uid.take(8)}",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                color = AlertGreen
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                OutlinedButton(
+                  onClick = {
+                    onGoogleSyncSuccess()
+                    Toast.makeText(context, "Statut synchronisé", Toast.LENGTH_SHORT).show()
+                  },
+                  modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                  Text("Synchroniser")
+                }
+                OutlinedButton(
+                  onClick = {
+                    signOutGoogle(context, credentialManager, scope) {
+                      Toast.makeText(context, "Compte Google déconnecté", Toast.LENGTH_SHORT).show()
+                    }
+                  },
+                  modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                  Text("Déconnecter")
+                }
+              }
+            }
           }
         }
       }

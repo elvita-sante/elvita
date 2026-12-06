@@ -27,8 +27,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -49,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,17 +68,23 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import com.example.data.admin.AdminDashboardSnapshot
 import com.example.data.admin.AdminPeriodFilter
+import com.example.data.admin.GoogleSignInButton
 import com.example.data.admin.SubscriptionTrackingRow
 import com.example.data.admin.UnconnectedTelemetrySyncRepository
 import com.example.data.admin.UsageEvolutionPoint
+import com.example.data.admin.isFirebaseInitialized
+import com.example.data.admin.signOutGoogle
 import com.example.ui.theme.AlertGreen
 import com.example.ui.theme.AlertOrange
 import com.example.ui.theme.AlertRed
 import com.example.ui.theme.MedicalBlue
 import com.example.ui.theme.MedicalTeal
 import com.example.ui.theme.NavyDark
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 
 @Composable
 fun AdminLoginScreen(
@@ -413,6 +423,9 @@ fun AdminDashboardScreen(
 
     // STATUT DU SERVICE DE SYNCHRONISATION
     item {
+      val context = LocalContext.current
+      val scope = rememberCoroutineScope()
+      val credentialManager = remember(context) { CredentialManager.create(context) }
       val syncMessage = snapshot?.syncStatusMessage ?: UnconnectedTelemetrySyncRepository.SYNC_PENDING_MESSAGE
       val syncActive = snapshot?.isSyncServiceActive == true
       Card(
@@ -429,26 +442,86 @@ fun AdminDashboardScreen(
           if (syncActive) AlertGreen.copy(alpha = 0.45f) else AlertOrange.copy(alpha = 0.45f)
         )
       ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-          Icon(
-            imageVector = Icons.Default.CloudOff,
-            contentDescription = null,
-            tint = if (syncActive) AlertGreen else AlertOrange,
-            modifier = Modifier.size(22.dp)
-          )
-          Spacer(modifier = Modifier.width(10.dp))
-          Column {
-            Text(
-              text = if (syncActive) "Synchronisation active" else "Service de synchronisation non activé",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = if (syncActive) AlertGreen else AlertOrange
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(verticalAlignment = Alignment.Top) {
+            Icon(
+              imageVector = if (syncActive) Icons.Default.CloudDone else Icons.Default.CloudOff,
+              contentDescription = null,
+              tint = if (syncActive) AlertGreen else AlertOrange,
+              modifier = Modifier.size(22.dp)
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = syncMessage,
-              style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-              color = MaterialTheme.colorScheme.onSurface
-            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = if (syncActive) "Synchronisation Firebase active" else "Synchronisation Firebase en attente",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (syncActive) AlertGreen else AlertOrange
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = syncMessage,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+            }
+          }
+
+          if (state.isTelemetryRepoConfigured) {
+            if (!state.googleUserEmail.isNullOrBlank()) {
+              Text(
+                text = "Compte Google connecté : ${state.googleUserEmail}",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+
+            if (!state.googleAuthError.isNullOrBlank()) {
+              Text(
+                text = state.googleAuthError!!,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = AlertRed
+              )
+            }
+
+            if (!syncActive) {
+              GoogleSignInButton(
+                label = if (state.googleUserEmail.isNullOrBlank()) {
+                  "Activer avec Google (Compte Propriétaire)"
+                } else {
+                  "Changer de compte Google"
+                },
+                onAuthSuccess = {
+                  val email = if (isFirebaseInitialized(context)) Firebase.auth.currentUser?.email else null
+                  viewModel.onGoogleAuthStateChanged(email)
+                },
+                onAuthError = { err -> viewModel.setGoogleAuthError(err) },
+                tag = "admin_google_signin_button"
+              )
+            } else {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                OutlinedButton(
+                  onClick = { viewModel.refreshAuthAndSyncStatus() },
+                  modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                  Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("Actualiser", fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                  onClick = {
+                    signOutGoogle(context, credentialManager, scope) {
+                      viewModel.onGoogleAuthStateChanged(null)
+                    }
+                  },
+                  modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                  Text("Déconnecter Google", fontWeight = FontWeight.SemiBold)
+                }
+              }
+            }
           }
         }
       }

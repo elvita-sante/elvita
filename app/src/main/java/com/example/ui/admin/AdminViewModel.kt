@@ -56,6 +56,9 @@ data class AdminUiState(
   val lockoutRemainingSeconds: Long = 0L,
   val passwordChangeMessage: String? = null,
   val passwordChangeIsError: Boolean = false,
+  val isTelemetryRepoConfigured: Boolean = false,
+  val googleUserEmail: String? = null,
+  val googleAuthError: String? = null,
   val selectedPeriod: AdminPeriodFilter = AdminPeriodFilter.DAYS_7,
   val customRange: CustomPeriodRange = CustomPeriodRange(),
   val snapshot: AdminDashboardSnapshot? = null
@@ -77,13 +80,40 @@ class AdminViewModel(
       isAuthenticated = accessGuard.isSessionAuthenticated(),
       isBackendAuthConfigured = accessGuard.isBackendAuthConfigured,
       requiresOwnerSetup = accessGuard.requiresOwnerSetup(),
-      lockoutRemainingSeconds = accessGuard.getRemainingLockoutSeconds()
+      lockoutRemainingSeconds = accessGuard.getRemainingLockoutSeconds(),
+      isTelemetryRepoConfigured = telemetryRepository.isSyncConfigured
     )
   )
   val uiState: StateFlow<AdminUiState> = _uiState.asStateFlow()
 
   init {
     telemetryRepository.getOrCreateAnonymousInstallUuid()
+  }
+
+  fun onGoogleAuthStateChanged(email: String?) {
+    _uiState.value = _uiState.value.copy(
+      googleUserEmail = email,
+      googleAuthError = null
+    )
+    if (!email.isNullOrBlank()) {
+      syncCurrentUserHeartbeat()
+    }
+    if (accessGuard.isSessionAuthenticated()) {
+      loadDashboardSnapshot()
+    }
+  }
+
+  fun setGoogleAuthError(message: String?) {
+    _uiState.value = _uiState.value.copy(googleAuthError = message)
+  }
+
+  fun syncCurrentUserHeartbeat() {
+    viewModelScope.launch {
+      telemetryRepository.syncAuthenticatedHeartbeat()
+      if (accessGuard.isSessionAuthenticated()) {
+        loadDashboardSnapshot()
+      }
+    }
   }
 
   fun refreshAuthAndSyncStatus() {
@@ -93,6 +123,7 @@ class AdminViewModel(
       isBackendAuthConfigured = accessGuard.isBackendAuthConfigured,
       requiresOwnerSetup = accessGuard.requiresOwnerSetup(),
       lockoutRemainingSeconds = accessGuard.getRemainingLockoutSeconds(),
+      isTelemetryRepoConfigured = telemetryRepository.isSyncConfigured,
       loginErrorMessage = null
     )
     if (authOk) {

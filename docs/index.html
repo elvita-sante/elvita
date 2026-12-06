@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/logo.png">
   <meta name="theme-color" content="#0B192C">
 
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
@@ -1040,6 +1040,21 @@
         </div>
         <button class="pill-item" onclick="toggleTheme()">☀️ / 🌙</button>
       </div>
+
+      <!-- Synchronisation Google Optionnelle (Aucune donnée médicale transmise) -->
+      <div class="card mb-3" id="web-google-sync-card">
+        <div class="card-title">Compte Google &amp; Synchronisation</div>
+        <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 10px;">
+          Optionnel : connectez un compte Google pour synchroniser votre présence technique anonyme. Vos dossiers patients, observations et analyses restent 100 % hors ligne sur votre appareil.
+        </p>
+        <div id="web-google-sync-status" style="font-size: 12px; font-weight: 700; margin-bottom: 8px; color: var(--text-secondary);">
+          Hors ligne / Non connecté
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-primary" id="web-google-signin-btn" onclick="triggerWebGoogleSignIn()">Se connecter avec Google</button>
+          <button type="button" class="btn-secondary-sm" id="web-google-signout-btn" onclick="triggerWebGoogleSignOut()" style="display:none;">Déconnecter Google</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1113,6 +1128,7 @@
 
   <!-- Scripts -->
   <script src="medical_data.js?v=6"></script>
-  <script src="app.js?v=8"></script>
+  <script type="module" src="firebase-sync.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
